@@ -3,3 +3,14 @@ dependency-reduced-pom.xml
 .jqwik-database
 target-bench-run.log
 *.class
+
+node_modules/
+.venv/
+venv/
+__pycache__/
+.next/
+dist/
+build/
+*.pyc
+.env
+.DS_Store
