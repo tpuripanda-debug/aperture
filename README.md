@@ -1,5 +1,7 @@
 # Aperture
 
+**Live demo:** https://tpuripanda-aperture.vercel.app runs a TypeScript port of the book (same ladder, intrusive queues and hierarchical bitmap) with order entry, queue inspection and a 1M-op benchmark. The port is checked against a naive reference book on 200,000 random operations in `web/test/`.
+
 A single-instrument, single-threaded, price-time priority central limit order book and
 matching engine in Java 21, built to be fast for reasons you can point at in the code
 rather than fast by accident.
