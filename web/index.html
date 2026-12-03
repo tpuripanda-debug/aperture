@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Aperture | Limit Order Book &amp; Matching Engine</title>
+<meta name="description" content="Live demo: a price-time priority limit order book and matching engine. Place orders, inspect the FIFO at each price, and benchmark it against a million resting orders." />
+<style>
+  :root {
+    --bg: #0b0e13; --panel: #11161d; --line: #1e2631; --text: #d7dde5; --muted: #7d8896;
+    --accent: #5aa9ff; --good: #3ecf8e; --bad: #ff6b6b; --warn: #f5b74f;
+    --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    --sans: -apple-system, "Segoe UI", Inter, system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.5 var(--sans); }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 32px 24px 64px; }
+  header { display: flex; justify-content: space-between; align-items: flex-end; gap: 24px; flex-wrap: wrap; border-bottom: 1px solid var(--line); padding-bottom: 20px; margin-bottom: 20px; }
+  .brand { font: 600 12px var(--mono); letter-spacing: .12em; color: var(--accent); text-transform: uppercase; }
+  h1 { margin: 6px 0 4px; font-size: 26px; font-weight: 650; letter-spacing: -.01em; }
+  .sub { color: var(--muted); max-width: 680px; }
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  .src { font: 12px var(--mono); display: inline-flex; gap: 8px; align-items: center; border: 1px solid var(--line); padding: 8px 12px; border-radius: 6px; color: var(--text); }
+  .src svg { width: 16px; height: 16px; fill: currentColor; }
+  .grid { display: grid; grid-template-columns: 260px 1fr 320px; gap: 20px; align-items: start; }
+  @media (max-width: 1020px) { .grid { grid-template-columns: 1fr 1fr; } .grid > :last-child { grid-column: 1 / -1; } }
+  @media (max-width: 680px) { .grid { grid-template-columns: 1fr; } }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 18px; }
+  .panel + .panel { margin-top: 20px; }
+  .panel h2 { margin: 0 0 14px; font: 600 11px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+  label { display: block; font: 12px var(--mono); color: var(--muted); margin: 12px 0 5px; }
+  label:first-of-type { margin-top: 0; }
+  select, input { width: 100%; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 5px; padding: 7px; font: 13px var(--mono); }
+  input:disabled { opacity: .4; }
+  .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  button { width: 100%; margin-top: 14px; padding: 9px; border-radius: 6px; border: 1px solid var(--accent); background: rgba(90,169,255,.12); color: var(--text); font: 600 12px var(--mono); letter-spacing: .06em; text-transform: uppercase; cursor: pointer; }
+  button.ghost { border-color: var(--line); background: transparent; font-weight: 500; text-transform: none; letter-spacing: 0; text-align: left; margin-top: 8px; }
+  button:disabled { opacity: .4; cursor: not-allowed; }
+  table { width: 100%; border-collapse: collapse; font: 13px var(--mono); }
+  td { padding: 5px 8px; border-bottom: 1px solid var(--line); }
+  td:not(:first-child) { text-align: right; }
+  .ladder td { border: none; padding: 3px 8px; }
+  .ladder th { font: 500 11px var(--mono); color: var(--muted); text-align: right; padding: 4px 8px; text-transform: uppercase; }
+  .ladder th:first-child { text-align: left; }
+  tr.lvl { cursor: pointer; }
+  tr.lvl:hover { background: rgba(255,255,255,.03); }
+  tr.lvl.sel { outline: 1px solid var(--accent); }
+  tr.ask .p { color: var(--bad); } tr.bid .p { color: var(--good); }
+  .barcell { width: 34%; }
+  .barcell i { display: block; height: 8px; border-radius: 2px; margin-left: auto; }
+  tr.ask .barcell i { background: rgba(255,107,107,.45); } tr.bid .barcell i { background: rgba(62,207,142,.45); }
+  .mid { display: flex; justify-content: space-between; font: 12px var(--mono); color: var(--muted); padding: 8px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); margin: 4px 0; }
+  .mid b { color: var(--text); font-weight: 600; }
+  .stats { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin-bottom: 14px; }
+  .stat { font: 11px var(--mono); color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+  .stat b { display: block; font-size: 16px; color: var(--text); letter-spacing: 0; margin-top: 2px; }
+  .muted { color: var(--muted); } .small { font-size: 12px; }
+  .good { color: var(--good); } .bad { color: var(--bad); }
+  #queue button.qo { font: 12px var(--mono); text-transform: none; letter-spacing: 0; text-align: left; border-color: var(--line); background: transparent; margin-top: 6px; padding: 6px 8px; }
+  #queue button.qo:hover { border-color: var(--bad); }
+  #queue button.qo span { color: var(--muted); }
+  #log { font: 12px var(--mono); max-height: 360px; overflow: auto; }
+  .ev { padding: 4px 0; border-bottom: 1px solid var(--line); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ev.trd { color: var(--warn); } .ev.rej { color: var(--bad); } .ev.cxl, .ev.rep { color: var(--muted); }
+  #inv { font: 12px var(--mono); margin-top: 12px; }
+  .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 14px; }
+  @media (max-width: 680px) { .kpis { grid-template-columns: 1fr 1fr; } }
+  .kpi { border: 1px solid var(--line); border-radius: 6px; padding: 12px; }
+  .kpi .k { font: 11px var(--mono); color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+  .kpi .v { font: 600 19px var(--mono); margin: 4px 0 2px; }
+  .bench-ctl { display: flex; gap: 12px; align-items: end; margin-bottom: 14px; flex-wrap: wrap; }
+  .bench-ctl > div { flex: 1; min-width: 200px; }
+  .bench-ctl button { width: auto; padding: 9px 18px; margin: 0; }
+  footer { margin-top: 40px; color: var(--muted); font-size: 12px; border-top: 1px solid var(--line); padding-top: 16px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <div class="brand">Aperture</div>
+      <h1>Low-Latency Limit Order Book &amp; Matching Engine</h1>
+      <div class="sub">Price-time priority matching on an array-backed price ladder with intrusive FIFO queues: O(1) best bid/ask and O(1) cancel. The engine is Java 21; this page runs a line-for-line TypeScript port of it, checked against a naive reference book on 200,000 random operations.</div>
+    </div>
+    <a class="src" href="https://github.com/tpuripanda-debug/aperture" target="_blank" rel="noopener">
+      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+      View source
+    </a>
+  </header>
+
+  <div class="grid">
+    <div>
+      <div class="panel">
+        <h2>New order</h2>
+        <div class="row2">
+          <div><label>Side</label><select id="f-side"><option value="0">BUY</option><option value="1">SELL</option></select></div>
+          <div><label>Type</label><select id="f-type"><option value="0">LIMIT</option><option value="1">MARKET</option></select></div>
+        </div>
+        <div class="row2">
+          <div><label>Time in force</label><select id="f-tif"><option value="0">GTC</option><option value="1">IOC</option><option value="2">FOK</option></select></div>
+          <div><label>Account</label><select id="f-acct"><option>0</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select></div>
+        </div>
+        <div class="row2">
+          <div><label>Price</label><input id="f-price" type="number" step="0.01" value="100.05" /></div>
+          <div><label>Quantity</label><input id="f-qty" type="number" step="1" value="150" /></div>
+        </div>
+        <button id="f-submit">Submit</button>
+        <button id="f-reset" class="ghost">Reset book</button>
+      </div>
+      <div class="panel">
+        <h2>Try a scenario</h2>
+        <button id="s-prio" class="ghost">Two bids at the same price: who fills first?</button>
+        <button id="s-sweep" class="ghost">Market buy 600: sweep several ask levels</button>
+        <button id="s-ioc" class="ghost">IOC at best ask: fill what's there, cancel the rest</button>
+        <button id="s-fok" class="ghost">FOK sell 1,000,000: rejected, book untouched</button>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h2>Order book</h2>
+      <div class="stats">
+        <div class="stat">Best bid<b id="bb" class="good">-</b></div>
+        <div class="stat">Best ask<b id="ba" class="bad">-</b></div>
+        <div class="stat">Spread<b id="spr">-</b></div>
+        <div class="stat">Resting<b id="open">-</b></div>
+        <div class="stat">Trades<b id="trades">-</b></div>
+      </div>
+      <table class="ladder">
+        <thead><tr><th>Price</th><th>Size</th><th>Orders</th><th></th></tr></thead>
+        <tbody id="asks"></tbody>
+      </table>
+      <div class="mid"><span>asks above</span><b>top 10 levels per side</b><span>bids below</span></div>
+      <table class="ladder"><tbody id="bids"></tbody></table>
+      <div id="inv"></div>
+    </div>
+
+    <div>
+      <div class="panel">
+        <h2>Queue at price</h2>
+        <div id="queue"></div>
+      </div>
+      <div class="panel">
+        <h2>Event stream</h2>
+        <div id="log"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel" style="margin-top:20px">
+    <h2>Benchmark: one million mixed operations</h2>
+    <div class="bench-ctl">
+      <div><label>Resting orders preloaded into the book</label>
+        <select id="b-rest"><option value="10000">10,000</option><option value="100000" selected>100,000</option><option value="1000000">1,000,000 (needs about 300 MB)</option></select></div>
+      <button id="b-run">Run benchmark</button>
+    </div>
+    <div id="b-out"><div class="muted small">Runs in a Web Worker so this page stays responsive. Afterwards the whole book is audited and cash and share totals are checked for conservation.</div></div>
+  </div>
+
+  <footer>Source, design notes and JMH results: <a href="https://github.com/tpuripanda-debug/aperture">github.com/tpuripanda-debug/aperture</a>. The browser port lives in <code>web/</code>, with its differential test in <code>web/test/</code>.</footer>
+</div>
+<script type="module" src="app.js"></script>
+</body>
+</html>
